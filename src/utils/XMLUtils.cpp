@@ -210,11 +210,8 @@ void XMLUtils::endElement(xmlTextWriterPtr writer)
 
 xmlChar* XMLUtils::convertInput(const char *in, const char *encoding)
 {
-    xmlChar* out;
+    xmlChar* out = 0;
     int ret;
-    int size;
-    int out_size;
-    int temp;
     xmlCharEncodingHandlerPtr handler;
 
     if (in == 0)
@@ -229,12 +226,41 @@ xmlChar* XMLUtils::convertInput(const char *in, const char *encoding)
         throw std::runtime_error("qxcfg::utils::XMLUtils: no encoding handler found for" + std::string(encoding));
     }
 
-    size = (int) strlen(in) + 1;
-    out_size = size * 2 - 1;
+    int size = (int) strlen(in) + 1;
+
+#if LIBXML_VERSION >= 21400
+    // Direct access to handler->input is deprecated since libxml2 2.14,
+    // so use the public buffer based conversion API instead
+    xmlBufferPtr inBuf = xmlBufferCreate();
+    xmlBufferPtr outBuf = xmlBufferCreate();
+    if (inBuf && outBuf && xmlBufferAdd(inBuf, (const xmlChar*) in, size - 1) == 0)
+    {
+        ret = xmlCharEncInFunc(handler, outBuf, inBuf);
+        if (ret < 0 || xmlBufferLength(inBuf) != 0)
+        {
+            LOG_WARN_S << "conversion wasn't successful";
+        } else {
+            // detached content is null terminated and owned by the caller
+            out = xmlBufferDetach(outBuf);
+        }
+    } else {
+        LOG_WARN_S << "no memory";
+    }
+
+    if (inBuf)
+    {
+        xmlBufferFree(inBuf);
+    }
+    if (outBuf)
+    {
+        xmlBufferFree(outBuf);
+    }
+#else
+    int out_size = size * 2 - 1;
     out = (unsigned char *) xmlMalloc((size_t) out_size);
 
     if (out != 0) {
-        temp = size - 1;
+        int temp = size - 1;
         ret = handler->input(out, &out_size, (const xmlChar *) in, &temp);
         if ((ret < 0) || (temp - size + 1)) {
             if (ret < 0)
@@ -250,7 +276,9 @@ xmlChar* XMLUtils::convertInput(const char *in, const char *encoding)
     } else {
         LOG_WARN_S << "no memory";
     }
+#endif
 
+    xmlCharEncCloseFunc(handler);
     return out;
 }
 

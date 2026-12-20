@@ -1,5 +1,4 @@
-find_package(Boost REQUIRED filesystem system)
-include_directories(${Boost_INCLUDE_DIR})
+find_package(Boost REQUIRED COMPONENTS filesystem OPTIONAL_COMPONENTS system)
 
 rock_library(qxcfg
     SOURCES Configuration.cpp
@@ -9,5 +8,6 @@ rock_library(qxcfg
     DEPS_PKGCONFIG
         libxml-2.0
         base-logging
+    DEPS
+        ${Boost_LIBRARIES}
 )
-target_link_libraries(qxcfg ${Boost_LIBRARIES})
